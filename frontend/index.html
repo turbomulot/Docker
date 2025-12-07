@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Application Conteneurisée</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f4f9;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 2rem;
+        }
+        h1 { color: #333; }
+        .card {
+            background: white;
+            padding: 1.5rem;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 600px;
+            margin-bottom: 1.5rem;
+        }
+        .status-box {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .indicator {
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-weight: bold;
+            color: white;
+            background-color: #ccc; /* Gris par défaut */
+        }
+        .ok { background-color: #28a745; } /* Vert */
+        .error { background-color: #dc3545; } /* Rouge */
+
+        ul { list-style-type: none; padding: 0; }
+        li {
+            background: #fafafa;
+            border-bottom: 1px solid #eee;
+            padding: 10px;
+            display: flex;
+            justify-content: space-between;
+        }
+        li:last-child { border-bottom: none; }
+        .timestamp { font-size: 0.8em; color: #666; }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button:hover { background-color: #0056b3; }
+    </style>
+</head>
+<body>
+
+    <h1>Tableau de Bord TD Docker</h1>
+
+    <div class="card status-box">
+        <div>
+            <h2>État de l'API</h2>
+            <p id="status-message">Vérification en cours...</p>
+        </div>
+        <div id="status-indicator" class="indicator">?</div>
+    </div>
+
+    <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h2>Liste des Items (DB)</h2>
+            <button onclick="fetchItems()">Actualiser</button>
+        </div>
+        <ul id="items-list">
+            <li>Chargement des données...</li>
+        </ul>
+    </div>
+
+    <script>
+        // Note importante : On utilise des chemins relatifs (/api/...) 
+        // C'est Nginx (Reverse Proxy) qui va rediriger ces appels vers le conteneur API.
+        
+        const API_STATUS_URL = '/api/status';
+        const API_ITEMS_URL = '/api/items';
+
+        // 1. Fonction pour vérifier le statut
+        async function checkStatus() {
+            const msgEl = document.getElementById('status-message');
+            const indEl = document.getElementById('status-indicator');
+
+            try {
+                const response = await fetch(API_STATUS_URL);
+                if (!response.ok) throw new Error('Erreur réseau');
+                
+                const data = await response.json();
+                
+                msgEl.textContent = `Message : ${data.message}`; // Suppose que l'API renvoie { message: "OK" }
+                indEl.textContent = "EN LIGNE";
+                indEl.className = "indicator ok";
+            } catch (error) {
+                console.error("Erreur Status:", error);
+                msgEl.textContent = "API injoignable ou erreur.";
+                indEl.textContent = "HORS LIGNE";
+                indEl.className = "indicator error";
+            }
+        }
+
+        // 2. Fonction pour récupérer les items
+        async function fetchItems() {
+            const listEl = document.getElementById('items-list');
+            listEl.innerHTML = '<li style="color:blue">Chargement...</li>';
+
+            try {
+                const response = await fetch(API_ITEMS_URL);
+                if (!response.ok) throw new Error('Erreur lors de la récupération des items');
+
+                const items = await response.json(); // Suppose que l'API renvoie un tableau [ {id, content, ...} ]
+
+                listEl.innerHTML = ''; // Vider la liste
+                
+                if (items.length === 0) {
+                    listEl.innerHTML = '<li>Aucun élément trouvé en base de données.</li>';
+                    return;
+                }
+
+                items.forEach(item => {
+                    const li = document.createElement('li');
+                    // On affiche le contenu et l'ID. Ajustez selon vos colonnes SQL.
+                    li.innerHTML = `
+                        <span><strong>#${item.id}</strong> ${item.content}</span>
+                        <span class="timestamp">${new Date(item.created_at).toLocaleTimeString()}</span>
+                    `;
+                    listEl.appendChild(li);
+                });
+
+            } catch (error) {
+                console.error("Erreur Items:", error);
+                listEl.innerHTML = `<li style="color:red">Erreur : Impossible de charger les données. Vérifiez que la DB est initialisée.</li>`;
+            }
+        }
+
+        // Lancement automatique au chargement de la page
+        document.addEventListener('DOMContentLoaded', () => {
+            checkStatus();
+            fetchItems();
+        });
+    </script>
+</body>
+</html>
